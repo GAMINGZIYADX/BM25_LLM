@@ -48,15 +48,17 @@ Les bibliothèques Python sont dans [`requirements.txt`](requirements.txt).
 
 ## Installation
 
-Dans un terminal, depuis le dossier du projet :
+Dans un terminal :
 
 ```powershell
+git clone https://github.com/GAMINGZIYADX/BM25_LLM.git
+cd BM25_LLM
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Sous Linux ou macOS, remplacez la deuxième ligne par `source .venv/bin/activate`.
+Sous Linux ou macOS, remplacez `.venv\Scripts\activate` par `source .venv/bin/activate`.
 
 **Pour utiliser l'API payante seulement :** copiez `.env.example` sous le nom `.env`, puis mettez votre clé dedans :
 
