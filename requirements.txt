@@ -10,5 +10,5 @@ llama-cpp-python==0.3.36
 huggingface_hub
 
 # Mode "api"
-anthropic>=1,<2
+groq>=1.7,<2
 python-dotenv

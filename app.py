@@ -7,7 +7,7 @@ import config
 from recherche import MoteurBM25
 from reformulation import MODES, reformuler
 
-NOMS = {"local": "Modèle local (gratuit)", "api": "API payante", "les_deux": "Les deux"}
+NOMS = {"local": "Modèle local (sur votre PC)", "api": "API gratuite (Groq)", "les_deux": "Les deux"}
 
 st.title("Recherche BM25 + reformulation")
 

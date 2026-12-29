@@ -1,4 +1,5 @@
-"""Étape 4 : reformuler le paragraphe trouvé, avec le modèle local, l'API payante, ou les deux."""
+"""Étape 4 : reformuler le paragraphe trouvé, avec le modèle local, l'API Groq, ou les deux."""
+import os
 import time
 from dataclasses import dataclass
 from functools import lru_cache
@@ -57,46 +58,46 @@ def reformuler_local(question, paragraphe):
     return sortie["choices"][0]["message"]["content"].strip()
 
 
-# ------------------------------------------------------------ API payante
+# ------------------------------------------------------------ API Groq
 @lru_cache(maxsize=1)
 def charger_api():
-    """Crée le client. La clé est lue dans .env ou dans la variable ANTHROPIC_API_KEY."""
-    import anthropic
+    """Crée le client. La clé est lue dans .env ou dans la variable GROQ_API_KEY."""
     from dotenv import load_dotenv
+    from groq import Groq
 
     load_dotenv(Path(__file__).resolve().parent / ".env")
-    return anthropic.Anthropic(timeout=60)
+    if not os.environ.get("GROQ_API_KEY", "").strip():
+        raise ErreurModele("Aucune clé API trouvée. Mettez GROQ_API_KEY dans le fichier .env (voir README).")
+    return Groq(timeout=60)
 
 
 def reformuler_api(question, paragraphe):
-    import anthropic
+    import groq
 
     try:
-        reponse = charger_api().messages.create(
+        reponse = charger_api().chat.completions.create(
             model=config.API_MODELE,
-            max_tokens=4000,                       # comprend la réflexion interne du modèle
-            output_config={"effort": "low"},       # tâche simple : réponse rapide et moins chère
-            system=CONSIGNE,
-            messages=[{"role": "user", "content": message_utilisateur(question, paragraphe)}],
+            messages=[
+                {"role": "system", "content": CONSIGNE},
+                {"role": "user", "content": message_utilisateur(question, paragraphe)},
+            ],
+            temperature=0,
+            max_completion_tokens=1000,        # comprend la réflexion interne du modèle
+            reasoning_effort="low",            # tâche simple : réponse rapide
+            include_reasoning=False,
         )
-    except TypeError as e:
-        if "authentication" not in str(e):
-            raise
-        raise ErreurModele("Aucune clé API trouvée. Mettez ANTHROPIC_API_KEY dans le fichier .env (voir README).")
-    except anthropic.AuthenticationError:
-        raise ErreurModele("Clé API refusée. Vérifiez ANTHROPIC_API_KEY dans le fichier .env.")
-    except anthropic.NotFoundError:
+    except groq.AuthenticationError:
+        raise ErreurModele("Clé API refusée. Vérifiez GROQ_API_KEY dans le fichier .env.")
+    except groq.NotFoundError:
         raise ErreurModele(f"Modèle « {config.API_MODELE} » introuvable. Vérifiez API_MODELE dans config.py.")
-    except anthropic.RateLimitError:
-        raise ErreurModele("Trop de requêtes envoyées à l'API. Réessayez dans un moment.")
-    except anthropic.APIStatusError as e:
+    except groq.RateLimitError:
+        raise ErreurModele("Limite gratuite de Groq atteinte. Réessayez plus tard.")
+    except groq.APIStatusError as e:
         raise ErreurModele(f"Erreur de l'API ({e.status_code}) : {e.message}")
-    except anthropic.APIConnectionError:
+    except groq.APIConnectionError:
         raise ErreurModele("Impossible de joindre l'API. Vérifiez votre connexion internet.")
 
-    if reponse.stop_reason == "refusal":
-        raise ErreurModele("L'API a refusé de répondre à cette question.")
-    texte = "".join(bloc.text for bloc in reponse.content if bloc.type == "text").strip()
+    texte = (reponse.choices[0].message.content or "").strip()
     if not texte:
         raise ErreurModele("L'API a renvoyé une réponse vide.")
     return texte

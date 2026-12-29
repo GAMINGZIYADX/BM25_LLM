@@ -12,8 +12,8 @@ CHOIX = {"1": "local", "2": "api", "3": "les_deux"}
 
 def demander_mode():
     print("Quel modèle voulez-vous utiliser ?")
-    print("  1. Modèle local (gratuit)")
-    print("  2. API payante")
+    print("  1. Modèle local (sur votre PC)")
+    print("  2. API gratuite (Groq)")
     print("  3. Les deux")
     while True:
         choix = input("Votre choix (1, 2 ou 3) : ").strip()
