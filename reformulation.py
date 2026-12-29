@@ -1,11 +1,10 @@
-"""Étape 4 : reformuler le paragraphe trouvé, avec le modèle local, l'API Groq, ou les deux."""
-import os
+"""Étape 4 : reformuler le paragraphe trouvé, avec le modèle local, une API, ou les deux."""
 import time
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 
 import config
+from fournisseurs import ErreurModele, bibliotheque, cle_refusee, client, lire
 
 CONSIGNE = (
     "Tu réponds à une question en français en reformulant un paragraphe. "
@@ -15,8 +14,7 @@ CONSIGNE = (
 )
 
 
-class ErreurModele(Exception):
-    """Un modèle n'a pas pu répondre. Le message est affiché tel quel à l'utilisateur."""
+MODES = ("local", "api", "les_deux")
 
 
 @dataclass
@@ -58,71 +56,62 @@ def reformuler_local(question, paragraphe):
     return sortie["choices"][0]["message"]["content"].strip()
 
 
-# ------------------------------------------------------------ API Groq
-@lru_cache(maxsize=1)
-def charger_api():
-    """Crée le client. La clé est lue dans .env ou dans la variable GROQ_API_KEY."""
-    from dotenv import load_dotenv
-    from groq import Groq
-
-    load_dotenv(Path(__file__).resolve().parent / ".env")
-    if not os.environ.get("GROQ_API_KEY", "").strip():
-        raise ErreurModele("Aucune clé API trouvée. Mettez GROQ_API_KEY dans le fichier .env (voir README).")
-    return Groq(timeout=60)
+# ------------------------------------------------------------ API
+def charger_api(f):
+    cle = lire(f.variable)
+    if not cle:
+        raise ErreurModele(f"Aucune clé pour {f.nom}. Créez-en une sur {f.page_cle}")
+    return client(f, cle)
 
 
-def reformuler_api(question, paragraphe):
-    import groq
-
+def reformuler_api(question, paragraphe, f):
+    lib = bibliotheque(f)
+    message = {"role": "user", "content": message_utilisateur(question, paragraphe)}
     try:
-        reponse = charger_api().chat.completions.create(
-            model=config.API_MODELE,
-            messages=[
-                {"role": "system", "content": CONSIGNE},
-                {"role": "user", "content": message_utilisateur(question, paragraphe)},
-            ],
-            temperature=0,
-            max_completion_tokens=1000,        # comprend la réflexion interne du modèle
-            reasoning_effort="low",            # tâche simple : réponse rapide
-            include_reasoning=False,
-        )
-    except groq.AuthenticationError:
-        raise ErreurModele("Clé API refusée. Vérifiez GROQ_API_KEY dans le fichier .env.")
-    except groq.NotFoundError:
-        raise ErreurModele(f"Modèle « {config.API_MODELE} » introuvable. Vérifiez API_MODELE dans config.py.")
-    except groq.RateLimitError:
-        raise ErreurModele("Limite gratuite de Groq atteinte. Réessayez plus tard.")
-    except groq.APIStatusError as e:
-        raise ErreurModele(f"Erreur de l'API ({e.status_code}) : {e.message}")
-    except groq.APIConnectionError:
-        raise ErreurModele("Impossible de joindre l'API. Vérifiez votre connexion internet.")
+        if f.id == "claude":
+            reponse = charger_api(f).messages.create(
+                model=f.modele, system=CONSIGNE, messages=[message], **f.options)
+            texte = "".join(bloc.text for bloc in reponse.content if bloc.type == "text")
+        else:
+            reponse = charger_api(f).chat.completions.create(
+                model=f.modele, messages=[{"role": "system", "content": CONSIGNE}, message], **f.options)
+            texte = reponse.choices[0].message.content or ""
+    except lib.NotFoundError:
+        raise ErreurModele(f"Modèle « {f.modele} » introuvable. Vérifiez MODELES_API dans config.py.")
+    except lib.RateLimitError:
+        raise ErreurModele(f"Limite d'utilisation de {f.nom} atteinte, ou compte sans crédit.")
+    except lib.APIStatusError as e:
+        if cle_refusee(e):
+            raise ErreurModele(f"{f.nom} a refusé votre clé. Pour la remplacer, voir « Changer d'API ou de clé » dans le README.")
+        raise ErreurModele(f"Erreur de {f.nom} ({e.status_code}) : {e.message}")
+    except lib.APIConnectionError:
+        raise ErreurModele(f"Impossible de joindre {f.nom}. Vérifiez votre connexion internet.")
 
-    texte = (reponse.choices[0].message.content or "").strip()
-    if not texte:
-        raise ErreurModele("L'API a renvoyé une réponse vide.")
-    return texte
+    if not texte.strip():
+        raise ErreurModele(f"{f.nom} n'a pas donné de réponse.")
+    return texte.strip()
 
 
 # ------------------------------------------------------------ choix du mode
-# mode -> liste de (nom, nom exact du modèle, chargement, reformulation)
-MODES = {
-    "local": [("Local", lambda: config.LOCAL_FICHIER, charger_local, reformuler_local)],
-    "api": [("API", lambda: config.API_MODELE, charger_api, reformuler_api)],
-}
-MODES["les_deux"] = MODES["local"] + MODES["api"]
-
-
-def reformuler(question, paragraphe, mode):
+def reformuler(question, paragraphe, mode, fournisseur=None):
     """Renvoie une Reponse par modèle. Si un modèle échoue, l'autre répond quand même."""
+    etapes = []                     # (nom affiché, chargement, reformulation)
+    if mode in ("local", "les_deux"):
+        etapes.append((f"Local ({config.LOCAL_FICHIER})", charger_local,
+                       lambda: reformuler_local(question, paragraphe)))
+    if mode in ("api", "les_deux"):
+        etapes.append((f"{fournisseur.nom} ({fournisseur.modele})", lambda: charger_api(fournisseur),
+                       lambda: reformuler_api(question, paragraphe, fournisseur)))
+
     reponses = []
-    for nom, modele, charger, fonction in MODES[mode]:
+    for nom, charger, repondre in etapes:
         debut = time.perf_counter()
         texte = erreur = ""
         try:
             charger()
             debut = time.perf_counter()        # le chargement ne compte pas dans le temps de réponse
-            texte = fonction(question, paragraphe)
+            texte = repondre()
         except Exception as e:
             erreur = str(e) if isinstance(e, ErreurModele) else f"{type(e).__name__} : {e}"
-        reponses.append(Reponse(f"{nom} ({modele()})", time.perf_counter() - debut, texte, erreur))
+        reponses.append(Reponse(nom, time.perf_counter() - debut, texte, erreur))
     return reponses

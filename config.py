@@ -4,7 +4,7 @@ from pathlib import Path
 # Quel modèle reformule la réponse ?
 #   "demander" : le programme pose la question au démarrage
 #   "local"    : modèle local, sur votre PC
-#   "api"      : API gratuite de Groq, par internet
+#   "api"      : une API par internet (Groq, Gemini, Mistral, Claude ou OpenAI)
 #   "les_deux" : les deux réponses, l'une après l'autre, pour les comparer
 MODE = "demander"
 
@@ -15,5 +15,11 @@ DOCUMENT = Path(__file__).resolve().parent / "data" / "fichiers_representatifs.t
 LOCAL_DEPOT = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
 LOCAL_FICHIER = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
 
-# Modèle de l'API Groq (plus petit et plus rapide : "openai/gpt-oss-20b")
-API_MODELE = "openai/gpt-oss-120b"
+# Modèle utilisé chez chaque fournisseur d'API
+MODELES_API = {
+    "groq": "openai/gpt-oss-120b",
+    "gemini": "gemini-helium",
+    "mistral": "mistral-small-latest",
+    "claude": "claude-opus-5-6",        # moins cher : "claude-haiku-5-5"
+    "openai": "gpt-6-luna",
+}
