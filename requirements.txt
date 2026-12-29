@@ -1,0 +1,14 @@
+# llama-cpp-python déjà compilé (CPU) : pas besoin de compilateur C++
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+--only-binary llama-cpp-python
+
+rank_bm25==0.2.2
+streamlit
+
+# Mode "local" (0.3.36 : la 0.3.38 plante sur un processeur sans AVX-512, ex. i7-10700)
+llama-cpp-python==0.3.36
+huggingface_hub
+
+# Mode "api"
+anthropic>=1,<2
+python-dotenv
